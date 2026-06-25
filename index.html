@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>🧸 포근포근 테트리스 · Cozy Tetris</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<style>
+  :root{
+    /* PRD 5장 파스텔 팔레트 */
+    --pink:#FFD1DC;
+    --cream:#FFFDD0;
+    --mint:#E8F8F5;
+    --lav:#EDE7F6;
+    --bg1:#F3EEFB;
+    --bg2:#FDEEF4;
+    --ink:#6B5E73;
+    --ink-soft:#A99FB2;
+    --panel:rgba(255,255,255,0.72);
+    --panel-line:rgba(255,255,255,0.9);
+    --shadow:0 18px 40px rgba(170,140,190,0.28);
+    --grid-line:rgba(150,120,170,0.10);
+    --radius:22px;
+    /* 테트로미노 파스텔 색 */
+    --c-I:#A7E0E6; --c-I-d:#7FCAD2;
+    --c-O:#FFE9A8; --c-O-d:#F4D27A;
+    --c-T:#D9BBF0; --c-T-d:#C29BE2;
+    --c-S:#B7E6BE; --c-S-d:#92D49C;
+    --c-Z:#FFBFC9; --c-Z-d:#F7A0AE;
+    --c-J:#AEC8F5; --c-J-d:#8DAEEC;
+    --c-L:#FFCFA8; --c-L-d:#F7B27E;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{
+    font-family:"Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+    color:var(--ink);
+    background:
+      radial-gradient(1200px 700px at 15% 0%, var(--bg2), transparent 60%),
+      radial-gradient(1100px 800px at 95% 100%, #E7F6F1, transparent 55%),
+      linear-gradient(160deg, var(--bg1), #FBF6FF);
+    min-height:100%;
+    display:flex; align-items:center; justify-content:center;
+    padding:24px;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+  }
+  /* 떠다니는 배경 구름 */
+  .cloud{position:fixed; font-size:42px; opacity:.5; filter:blur(.3px); pointer-events:none; animation:float 9s ease-in-out infinite;}
+  @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-16px)}}
+
+  .wrap{
+    width:100%; max-width:880px;
+    display:grid;
+    grid-template-columns:1fr;
+    gap:18px;
+  }
+  .title{
+    text-align:center; margin:0 0 2px;
+  }
+  .title h1{
+    margin:0; font-size:clamp(26px,5vw,38px); letter-spacing:-0.5px;
+    font-weight:800; color:var(--ink);
+  }
+  .title .eyebrow{
+    font-size:13px; letter-spacing:3px; text-transform:uppercase;
+    color:var(--ink-soft); font-weight:700; margin-bottom:4px;
+  }
+
+  .stage{
+    display:grid;
+    grid-template-columns:auto 1fr;
+    gap:18px;
+    align-items:start;
+    justify-content:center;
+  }
+  @media (max-width:680px){
+    .stage{grid-template-columns:1fr; justify-items:center;}
+  }
+
+  .board-shell{
+    position:relative;
+    background:var(--panel);
+    border:1.5px solid var(--panel-line);
+    border-radius:var(--radius);
+    padding:14px;
+    box-shadow:var(--shadow);
+    backdrop-filter:blur(8px);
+  }
+  #board{
+    display:block; border-radius:14px;
+    background:
+      linear-gradient(180deg, rgba(255,255,255,.55), rgba(245,240,252,.35));
+    touch-action:none;
+  }
+
+  .side{
+    display:grid; gap:14px; width:200px;
+  }
+  @media (max-width:680px){ .side{width:min(92vw,360px); grid-template-columns:1fr 1fr;} }
+
+  .card{
+    background:var(--panel);
+    border:1.5px solid var(--panel-line);
+    border-radius:18px;
+    padding:14px 16px;
+    box-shadow:0 10px 24px rgba(170,140,190,0.18);
+    backdrop-filter:blur(8px);
+  }
+  .card h3{
+    margin:0 0 10px; font-size:12px; letter-spacing:2px;
+    text-transform:uppercase; color:var(--ink-soft); font-weight:800;
+  }
+  .stat{display:flex; justify-content:space-between; align-items:baseline; margin:6px 0;}
+  .stat .label{font-size:13px; color:var(--ink-soft); font-weight:600;}
+  .stat .value{font-size:22px; font-weight:800; color:var(--ink); font-variant-numeric:tabular-nums;}
+
+  .mini{display:block; margin:0 auto;}
+  .hold-wrap{display:flex; justify-content:center;}
+
+  .controls{font-size:12.5px; line-height:1.9; color:var(--ink-soft);}
+  .controls b{color:var(--ink); font-weight:700;}
+  kbd{
+    display:inline-block; min-width:20px; text-align:center;
+    background:#fff; border:1px solid rgba(150,120,170,.25);
+    border-bottom-width:2px; border-radius:7px; padding:1px 6px;
+    font-size:11.5px; font-weight:700; color:var(--ink);
+  }
+
+  /* 오버레이 (시작 / 일시정지 / 게임오버) */
+  .overlay{
+    position:absolute; inset:0; border-radius:var(--radius);
+    background:rgba(253,247,255,0.82);
+    backdrop-filter:blur(6px);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; padding:24px; gap:10px;
+    transition:opacity .25s ease;
+  }
+  .overlay.hidden{opacity:0; pointer-events:none;}
+  .overlay .big{font-size:40px;}
+  .overlay h2{margin:0; font-size:24px; font-weight:800;}
+  .overlay p{margin:0; color:var(--ink-soft); font-size:14px; line-height:1.6;}
+  .btn{
+    margin-top:8px; border:none; cursor:pointer;
+    font-family:inherit; font-weight:800; font-size:16px; color:#fff;
+    padding:13px 30px; border-radius:9999px;
+    background:linear-gradient(135deg,#FBA6C0,#C9A6F0);
+    box-shadow:0 10px 22px rgba(201,166,240,.45);
+    transition:transform .12s ease, box-shadow .12s ease;
+  }
+  .btn:hover{transform:translateY(-2px); box-shadow:0 14px 28px rgba(201,166,240,.55);}
+  .btn:active{transform:translateY(0);}
+  .sub-btn{
+    background:none; border:none; cursor:pointer; color:var(--ink-soft);
+    font-family:inherit; font-size:13px; font-weight:700; text-decoration:underline;
+  }
+
+  .footnote{text-align:center; font-size:12px; color:var(--ink-soft); margin-top:2px;}
+</style>
+</head>
+<body>
+  <div class="cloud" style="top:8%; left:6%;">☁️</div>
+  <div class="cloud" style="top:18%; right:8%; animation-delay:1.5s;">🌸</div>
+  <div class="cloud" style="bottom:12%; left:10%; animation-delay:3s;">⭐</div>
+  <div class="cloud" style="bottom:18%; right:7%; animation-delay:2.2s;">💗</div>
+
+  <div class="wrap">
+    <div class="title">
+      <div class="eyebrow">Cozy Tetris · prototype</div>
+      <h1>🧸 포근포근 테트리스</h1>
+    </div>
+
+    <div class="stage">
+      <div class="board-shell">
+        <canvas id="board"></canvas>
+        <div class="overlay" id="overlay">
+          <div class="big" id="ovIcon">🐰🐻🐱</div>
+          <h2 id="ovTitle">포근포근 테트리스</h2>
+          <p id="ovText">말랑한 블록을 차곡차곡 쌓아<br/>한 줄씩 포근하게 지워보세요.</p>
+          <button class="btn" id="startBtn">놀러가기 ✨</button>
+        </div>
+      </div>
+
+      <div class="side">
+        <div class="card">
+          <h3>점수</h3>
+          <div class="stat"><span class="label">SCORE</span><span class="value" id="score">0</span></div>
+          <div class="stat"><span class="label">LINES</span><span class="value" id="lines">0</span></div>
+          <div class="stat"><span class="label">LEVEL</span><span class="value" id="level">1</span></div>
+          <div class="stat"><span class="label">BEST</span><span class="value" id="best">0</span></div>
+        </div>
+
+        <div class="card">
+          <h3>다음 블록 ☁️</h3>
+          <canvas id="next" class="mini"></canvas>
+        </div>
+
+        <div class="card">
+          <h3>홀드 🫙</h3>
+          <div class="hold-wrap"><canvas id="hold" class="mini"></canvas></div>
+        </div>
+
+        <div class="card controls">
+          <h3>조작</h3>
+          <div><b>← →</b> 이동 · <b>↓</b> 살살 내리기</div>
+          <div><kbd>↑</kbd>/<kbd>X</kbd> 회전 · <kbd>Z</kbd> 반대회전</div>
+          <div><kbd>Space</kbd> 콩! 하드드롭</div>
+          <div><kbd>C</kbd> 홀드 · <kbd>P</kbd> 잠깐 쉬기</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footnote">소리는 화면을 한 번 누르면 켜집니다 · 모바일은 화면 좌우/아래 탭과 스와이프로 조작</div>
+  </div>
+
+<script>
+(() => {
+  "use strict";
+
+  // ─────────────────────────────────────────────────────────────
+  // 설정
+  // ─────────────────────────────────────────────────────────────
+  const COLS = 10, ROWS = 20;
+  const HIDDEN = 2;                 // 위쪽 숨김 줄(스폰 여유)
+  const TOTAL_ROWS = ROWS + HIDDEN;
+  let CELL = 30;                    // 동적으로 보정
+  const NEXT_COUNT = 3;
+
+  const boardCv = document.getElementById('board');
+  const bctx = boardCv.getContext('2d');
+  const nextCv = document.getElementById('next');
+  const nctx = nextCv.getContext('2d');
+  const holdCv = document.getElementById('hold');
+  const hctx = holdCv.getContext('2d');
+
+  const $ = id => document.getElementById(id);
+  const scoreEl=$('score'), linesEl=$('lines'), levelEl=$('level'), bestEl=$('best');
+  const overlay=$('overlay'), ovIcon=$('ovIcon'), ovTitle=$('ovTitle'), ovText=$('ovText'), startBtn=$('startBtn');
+
+  // ─────────────────────────────────────────────────────────────
+  // 테트로미노 정의 (스폰 행렬) + 색
+  // ─────────────────────────────────────────────────────────────
+  const SHAPES = {
+    I:[[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+    O:[[1,1],[1,1]],
+    T:[[0,1,0],[1,1,1],[0,0,0]],
+    S:[[0,1,1],[1,1,0],[0,0,0]],
+    Z:[[1,1,0],[0,1,1],[0,0,0]],
+    J:[[1,0,0],[1,1,1],[0,0,0]],
+    L:[[0,0,1],[1,1,1],[0,0,0]],
+  };
+  const COLORS = {
+    I:['--c-I','--c-I-d'], O:['--c-O','--c-O-d'], T:['--c-T','--c-T-d'],
+    S:['--c-S','--c-S-d'], Z:['--c-Z','--c-Z-d'], J:['--c-J','--c-J-d'], L:['--c-L','--c-L-d'],
+  };
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const COL = {};
+  for(const k in COLORS) COL[k] = [css(COLORS[k][0]), css(COLORS[k][1])];
+
+  // 회전 상태 미리 계산
+  function rotateCW(m){
+    const n=m.length, r=Array.from({length:n},()=>Array(n).fill(0));
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++) r[x][n-1-y]=m[y][x];
+    return r;
+  }
+  const STATES = {};
+  for(const k in SHAPES){
+    const arr=[SHAPES[k]];
+    for(let i=0;i<3;i++) arr.push(rotateCW(arr[i]));
+    STATES[k]=arr;
+  }
+
+  // SRS 월킥 (y는 화면 아래 방향이 +, 표준 데이터의 y를 부호 반전)
+  const KICK = {
+    JLSTZ:{
+      '0>1':[[0,0],[-1,0],[-1,-1],[0,2],[-1,2]],
+      '1>0':[[0,0],[1,0],[1,1],[0,-2],[1,-2]],
+      '1>2':[[0,0],[1,0],[1,1],[0,-2],[1,-2]],
+      '2>1':[[0,0],[-1,0],[-1,-1],[0,2],[-1,2]],
+      '2>3':[[0,0],[1,0],[1,-1],[0,2],[1,2]],
+      '3>2':[[0,0],[-1,0],[-1,1],[0,-2],[-1,-2]],
+      '3>0':[[0,0],[-1,0],[-1,1],[0,-2],[-1,-2]],
+      '0>3':[[0,0],[1,0],[1,-1],[0,2],[1,2]],
+    },
+    I:{
+      '0>1':[[0,0],[-2,0],[1,0],[-2,1],[1,-2]],
+      '1>0':[[0,0],[2,0],[-1,0],[2,-1],[-1,2]],
+      '1>2':[[0,0],[-1,0],[2,0],[-1,-2],[2,1]],
+      '2>1':[[0,0],[1,0],[-2,0],[1,2],[-2,-1]],
+      '2>3':[[0,0],[2,0],[-1,0],[2,-1],[-1,2]],
+      '3>2':[[0,0],[-2,0],[1,0],[-2,1],[1,-2]],
+      '3>0':[[0,0],[1,0],[-2,0],[1,2],[-2,-1]],
+      '0>3':[[0,0],[-1,0],[2,0],[-1,-2],[2,1]],
+    }
+  };
+
+  // ─────────────────────────────────────────────────────────────
+  // 게임 상태
+  // ─────────────────────────────────────────────────────────────
+  let grid, current, holdPiece, canHold, queue, bag;
+  let score, lines, level, combo, running, paused, over, started=false;
+  let dropTimer, lockTimer, lockResets;
+  let best = +(localStorage.getItem('cozyTetrisBest')||0);
+  bestEl.textContent = best;
+
+  function newBag(){
+    const keys=Object.keys(SHAPES);
+    for(let i=keys.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[keys[i],keys[j]]=[keys[j],keys[i]];}
+    return keys;
+  }
+  function nextFromBag(){
+    if(bag.length===0) bag=newBag();
+    return bag.shift();
+  }
+  function refillQueue(){
+    while(queue.length < NEXT_COUNT+1) queue.push(nextFromBag());
+  }
+
+  function spawn(){
+    const type = queue.shift();
+    refillQueue();
+    const states = STATES[type];
+    const size = states[0].length;
+    const p = {
+      type, rot:0, size,
+      x: Math.floor((COLS - size)/2),
+      y: HIDDEN - (type==='I'?2:1),  // 살짝 위에서 등장
+      anim:0, // 착지 출렁 0~1
+    };
+    if(collides(p, p.x, p.y, p.rot)){
+      // 한 칸 위로도 막히면 게임오버
+      if(collides(p, p.x, p.y-1, p.rot)){ gameOver(); return; }
+      p.y -= 1;
+    }
+    current = p;
+    canHold = true;
+    resetLock();
+  }
+
+  function cells(p, rot=p.rot){
+    const m = STATES[p.type][rot], out=[];
+    for(let y=0;y<m.length;y++)for(let x=0;x<m[y].length;x++) if(m[y][x]) out.push([x,y]);
+    return out;
+  }
+  function collides(p, nx, ny, rot){
+    for(const [cx,cy] of cells(p,rot)){
+      const gx=nx+cx, gy=ny+cy;
+      if(gx<0||gx>=COLS||gy>=TOTAL_ROWS) return true;
+      if(gy>=0 && grid[gy][gx]) return true;
+    }
+    return false;
+  }
+
+  function move(dx){
+    if(!running) return;
+    if(!collides(current, current.x+dx, current.y, current.rot)){
+      current.x+=dx; sfx('move'); onTouchGround();
+    }
+  }
+  function rotate(dir){ // dir: 1 CW, -1 CCW
+    if(!running || current.type==='O') return;
+    const from=current.rot, to=(from+(dir>0?1:3))%4;
+    const table = (current.type==='I'?KICK.I:KICK.JLSTZ)[from+'>'+to] || [[0,0]];
+    for(const [kx,ky] of table){
+      if(!collides(current, current.x+kx, current.y+ky, to)){
+        current.x+=kx; current.y+=ky; current.rot=to;
+        sfx('rotate'); onTouchGround(); return;
+      }
+    }
+  }
+  function softDrop(){
+    if(!running) return;
+    if(!collides(current,current.x,current.y+1,current.rot)){
+      current.y++; score+=1; updateStats(); resetDropTimer();
+    } else { onTouchGround(); }
+  }
+  function hardDrop(){
+    if(!running) return;
+    let d=0;
+    while(!collides(current,current.x,current.y+1,current.rot)){current.y++; d++;}
+    score += d*2; current.anim=1;
+    sfx('drop');
+    lockPiece();
+  }
+  function hold(){
+    if(!running || !canHold) return;
+    sfx('rotate');
+    const t=current.type;
+    if(holdPiece){
+      const swap=holdPiece;
+      holdPiece=t;
+      queue.unshift(swap);
+    } else {
+      holdPiece=t;
+    }
+    spawn();
+    canHold=false;
+    drawHold();
+  }
+
+  // 착지(바닥/스택에 닿음) 시 락딜레이 처리
+  function onTouchGround(){
+    if(collides(current,current.x,current.y+1,current.rot)){
+      if(lockTimer===null){ startLock(); }
+      else if(lockResets<15){ startLock(); lockResets++; } // 무빙 리셋 제한
+    } else {
+      clearLock();
+    }
+  }
+  function startLock(){ clearLock(); lockTimer=setTimeout(()=>lockPiece(), 480); }
+  function clearLock(){ if(lockTimer!==null){clearTimeout(lockTimer); lockTimer=null;} }
+  function resetLock(){ lockTimer=null; lockResets=0; }
+
+  function lockPiece(){
+    clearLock();
+    let topOut=false;
+    for(const [cx,cy] of cells(current)){
+      const gy=current.y+cy, gx=current.x+cx;
+      if(gy<0){ topOut=true; continue; }
+      grid[gy][gx]=current.type;
+    }
+    if(topOut){ gameOver(); return; }
+    clearLines();
+    spawn();
+    resetDropTimer();
+    updateStats();
+  }
+
+  function clearLines(){
+    const full=[];
+    for(let y=0;y<TOTAL_ROWS;y++){
+      if(grid[y].every(c=>c)) full.push(y);
+    }
+    if(full.length===0){ combo=-1; return; }
+
+    // 파티클 연출
+    for(const y of full) spawnRowParticles(y);
+
+    // 줄 제거
+    for(const y of full){
+      grid.splice(y,1);
+      grid.unshift(Array(COLS).fill(0));
+    }
+
+    lines += full.length;
+    combo += 1;
+    const base={1:100,2:300,3:500,4:800}[full.length]||0;
+    let gain = base*level;
+    if(combo>0) gain += combo*50*level;
+    score += gain;
+
+    const newLevel = Math.floor(lines/10)+1;
+    if(newLevel>level){ level=newLevel; }
+
+    showCombo(full.length, combo);
+    sfx(full.length>=4?'tetris':'clear');
+    if(combo>0) sfx('combo');
+    updateStats();
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // 콤보 텍스트 + 파티클
+  // ─────────────────────────────────────────────────────────────
+  let comboFx=null; // {text,emoji,t}
+  const COMBO_WORDS=['Nice!','Lovely!','Sweet!','Perfect!','Miracle!','Dreamy!'];
+  function showCombo(n, c){
+    let text;
+    if(n>=4) text='Miracle! 🌈';
+    else if(c>=2) text=COMBO_WORDS[Math.min(COMBO_WORDS.length-1,c)]+' x'+(c+1);
+    else text=['','Lovely!','Sweet!','Perfect!'][n]||'Nice!';
+    comboFx={text, t:1};
+  }
+
+  const particles=[];
+  function spawnRowParticles(gy){
+    const py=(gy-HIDDEN+0.5)*CELL;
+    const kinds=['☁️','💗','⭐','✨','🌸'];
+    for(let i=0;i<COLS;i++){
+      const px=(i+0.5)*CELL;
+      const n=2+Math.floor(Math.random()*2);
+      for(let k=0;k<n;k++){
+        particles.push({
+          x:px, y:py,
+          vx:(Math.random()-0.5)*2.4,
+          vy:-(1+Math.random()*2.6),
+          g:0.10+Math.random()*0.06,
+          life:1, fade:0.012+Math.random()*0.01,
+          size:14+Math.random()*12,
+          emoji:kinds[Math.floor(Math.random()*kinds.length)],
+          rot:(Math.random()-0.5)*0.4,
+        });
+      }
+    }
+  }
+  function updateParticles(){
+    for(let i=particles.length-1;i>=0;i--){
+      const p=particles[i];
+      p.x+=p.vx; p.y+=p.vy; p.vy+=p.g; p.life-=p.fade;
+      if(p.life<=0) particles.splice(i,1);
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // 사운드 (WebAudio, 외부 에셋 없음)
+  // ─────────────────────────────────────────────────────────────
+  let actx=null, muted=false;
+  function initAudio(){ if(!actx){ try{actx=new (window.AudioContext||window.webkitAudioContext)();}catch(e){} } if(actx&&actx.state==='suspended') actx.resume(); }
+  function tone(freq, dur, type='sine', vol=0.18, slideTo=null){
+    if(!actx||muted) return;
+    const t=actx.currentTime;
+    const o=actx.createOscillator(), g=actx.createGain();
+    o.type=type; o.frequency.setValueAtTime(freq,t);
+    if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo,t+dur);
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(vol,t+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    o.connect(g).connect(actx.destination);
+    o.start(t); o.stop(t+dur+0.02);
+  }
+  function sfx(kind){
+    switch(kind){
+      case 'move':   tone(420,0.05,'triangle',0.10); break;
+      case 'rotate': tone(560,0.07,'sine',0.12,720); break;
+      case 'drop':   tone(300,0.12,'sine',0.16,160); break;
+      case 'clear':  tone(660,0.10,'sine',0.16,990); setTimeout(()=>tone(880,0.12,'sine',0.14),70); break;
+      case 'combo':  tone(990,0.10,'triangle',0.12,1320); break;
+      case 'tetris': [523,659,784,1046].forEach((f,i)=>setTimeout(()=>tone(f,0.16,'sine',0.16),i*80)); break;
+      case 'over':   [440,392,330,262].forEach((f,i)=>setTimeout(()=>tone(f,0.28,'sine',0.16),i*140)); break;
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // 렌더링
+  // ─────────────────────────────────────────────────────────────
+  function fitCanvas(){
+    const maxW = Math.min(360, window.innerWidth-48);
+    const maxH = window.innerHeight-180;
+    CELL = Math.max(18, Math.floor(Math.min(maxW/COLS, maxH/ROWS)));
+    const dpr=window.devicePixelRatio||1;
+    boardCv.width=COLS*CELL*dpr; boardCv.height=ROWS*CELL*dpr;
+    boardCv.style.width=COLS*CELL+'px'; boardCv.style.height=ROWS*CELL+'px';
+    bctx.setTransform(dpr,0,0,dpr,0,0);
+
+    const mc=4*CELL*0.62;
+    [ [nextCv,nctx, 4, NEXT_COUNT*3+0.5], [holdCv,hctx, 4, 3.2] ].forEach(()=>{});
+    sizeMini(nextCv,nctx, NEXT_COUNT);
+    sizeMini(holdCv,hctx, 1);
+  }
+  function sizeMini(cv,ctx,slots){
+    const dpr=window.devicePixelRatio||1;
+    const u=Math.max(14, Math.floor(CELL*0.6));
+    const w=4*u, h=slots*3*u + (slots-1)*4 + 6;
+    cv.width=w*dpr; cv.height=h*dpr;
+    cv.style.width=w+'px'; cv.style.height=h+'px';
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    cv._u=u;
+  }
+
+  function roundRect(ctx,x,y,w,h,r){
+    ctx.beginPath();
+    ctx.moveTo(x+r,y);
+    ctx.arcTo(x+w,y,x+w,y+h,r);
+    ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r);
+    ctx.arcTo(x,y,x+w,y,r);
+    ctx.closePath();
+  }
+  // 말랑 젤리 블록
+  function jelly(ctx,px,py,size,type,alpha=1,squash=0,ghost=false){
+    const [base,dark]=COL[type];
+    const pad=Math.max(1.5,size*0.07);
+    let x=px+pad, y=py+pad, w=size-pad*2, h=size-pad*2;
+    if(squash>0){ // 착지 출렁: 살짝 납작
+      const s=squash*0.18*size;
+      y+=s; h-=s;
+    }
+    const r=Math.max(4,size*0.30);
+    ctx.save();
+    ctx.globalAlpha=alpha;
+    if(ghost){
+      ctx.fillStyle=base; ctx.globalAlpha=alpha*0.22;
+      roundRect(ctx,x,y,w,h,r); ctx.fill();
+      ctx.globalAlpha=alpha*0.55; ctx.lineWidth=Math.max(1.5,size*0.06);
+      ctx.strokeStyle=dark; roundRect(ctx,x,y,w,h,r); ctx.stroke();
+      ctx.restore(); return;
+    }
+    // 그림자
+    ctx.fillStyle=dark;
+    roundRect(ctx,x,y+h*0.10,w,h*0.94,r); ctx.fill();
+    // 본체 그라데이션
+    const g=ctx.createLinearGradient(x,y,x,y+h);
+    g.addColorStop(0,'#ffffff'); g.addColorStop(0.18,base); g.addColorStop(1,base);
+    ctx.fillStyle=g;
+    roundRect(ctx,x,y,w,h*0.94,r); ctx.fill();
+    // 광택 하이라이트
+    ctx.globalAlpha=alpha*0.7;
+    ctx.fillStyle='rgba(255,255,255,0.85)';
+    roundRect(ctx,x+w*0.16,y+h*0.13,w*0.42,h*0.26,r*0.6); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBoard(){
+    bctx.clearRect(0,0,COLS*CELL,ROWS*CELL);
+    // 격자
+    bctx.strokeStyle=css('--grid-line'); bctx.lineWidth=1;
+    for(let x=1;x<COLS;x++){bctx.beginPath();bctx.moveTo(x*CELL,0);bctx.lineTo(x*CELL,ROWS*CELL);bctx.stroke();}
+    for(let y=1;y<ROWS;y++){bctx.beginPath();bctx.moveTo(0,y*CELL);bctx.lineTo(COLS*CELL,y*CELL);bctx.stroke();}
+
+    // 고정 블록
+    for(let y=HIDDEN;y<TOTAL_ROWS;y++)for(let x=0;x<COLS;x++){
+      if(grid[y][x]) jelly(bctx,x*CELL,(y-HIDDEN)*CELL,CELL,grid[y][x]);
+    }
+
+    if(current && started && !over){
+      // 고스트
+      let gy=current.y;
+      while(!collides(current,current.x,gy+1,current.rot)) gy++;
+      for(const [cx,cy] of cells(current)){
+        const yy=gy+cy-HIDDEN;
+        if(yy>=0) jelly(bctx,(current.x+cx)*CELL,yy*CELL,CELL,current.type,1,0,true);
+      }
+      // 현재 조각
+      const sq=current.anim;
+      for(const [cx,cy] of cells(current)){
+        const yy=current.y+cy-HIDDEN;
+        if(yy>=-1) jelly(bctx,(current.x+cx)*CELL,yy*CELL,CELL,current.type,1,sq,false);
+      }
+      if(current.anim>0) current.anim=Math.max(0,current.anim-0.12);
+    }
+
+    // 파티클
+    for(const p of particles){
+      bctx.save();
+      bctx.globalAlpha=Math.max(0,p.life);
+      bctx.font=p.size+'px serif';
+      bctx.textAlign='center'; bctx.textBaseline='middle';
+      bctx.translate(p.x,p.y); bctx.rotate(p.rot);
+      bctx.fillText(p.emoji,0,0);
+      bctx.restore();
+    }
+
+    // 콤보 텍스트
+    if(comboFx){
+      const a=comboFx.t;
+      bctx.save();
+      bctx.globalAlpha=Math.min(1,a*1.4);
+      const cy=ROWS*CELL*0.36;
+      const sc=1.2-0.2*a;
+      bctx.translate(COLS*CELL/2, cy);
+      bctx.scale(sc,sc);
+      bctx.font='800 '+Math.floor(CELL*0.9)+'px Pretendard, system-ui, sans-serif';
+      bctx.textAlign='center'; bctx.textBaseline='middle';
+      bctx.lineWidth=Math.max(3,CELL*0.16); bctx.strokeStyle='rgba(255,255,255,0.95)';
+      bctx.strokeText(comboFx.text,0,0);
+      bctx.fillStyle='#E87FAE';
+      bctx.fillText(comboFx.text,0,0);
+      bctx.restore();
+      comboFx.t-=0.012;
+      if(comboFx.t<=0) comboFx=null;
+    }
+  }
+
+  function drawMini(ctx,cv,type,oy){
+    const u=cv._u;
+    const m=STATES[type][0];
+    // 바운딩 계산
+    let minX=9,maxX=-1,minY=9,maxY=-1;
+    for(let y=0;y<m.length;y++)for(let x=0;x<m[y].length;x++) if(m[y][x]){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}
+    const w=(maxX-minX+1), h=(maxY-minY+1);
+    const ox=(4-w)/2*u - minX*u;
+    const oyy=oy + (3-h)/2*u - minY*u;
+    for(let y=0;y<m.length;y++)for(let x=0;x<m[y].length;x++) if(m[y][x])
+      jelly(ctx, ox+x*u, oyy+y*u, u, type);
+  }
+  function drawNext(){
+    const dpr=window.devicePixelRatio||1;
+    nctx.clearRect(0,0,nextCv.width/dpr,nextCv.height/dpr);
+    const u=nextCv._u;
+    for(let i=0;i<NEXT_COUNT;i++){
+      if(queue[i]) drawMini(nctx,nextCv,queue[i], i*(3*u+4)+3);
+    }
+  }
+  function drawHold(){
+    const dpr=window.devicePixelRatio||1;
+    hctx.clearRect(0,0,holdCv.width/dpr,holdCv.height/dpr);
+    if(holdPiece) drawMini(hctx,holdCv,holdPiece,3);
+  }
+
+  function updateStats(){
+    scoreEl.textContent=score;
+    linesEl.textContent=lines;
+    levelEl.textContent=level;
+    if(score>best){ best=score; bestEl.textContent=best; localStorage.setItem('cozyTetrisBest',best); }
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // 메인 루프
+  // ─────────────────────────────────────────────────────────────
+  let lastTime=0, acc=0;
+  function gravityInterval(){ return Math.max(80, 800 - (level-1)*65); }
+  function resetDropTimer(){ acc=0; }
+
+  function loop(t){
+    requestAnimationFrame(loop);
+    const dt=t-lastTime; lastTime=t;
+    if(running && !paused){
+      acc+=dt;
+      if(acc>=gravityInterval()){
+        acc=0;
+        if(!collides(current,current.x,current.y+1,current.rot)){
+          current.y++;
+        } else {
+          onTouchGround();
+        }
+      }
+    }
+    updateParticles();
+    drawBoard();
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // 게임 흐름
+  // ─────────────────────────────────────────────────────────────
+  function reset(){
+    grid=Array.from({length:TOTAL_ROWS},()=>Array(COLS).fill(0));
+    bag=newBag(); queue=[]; refillQueue();
+    holdPiece=null; canHold=true;
+    score=0; lines=0; level=1; combo=-1;
+    particles.length=0; comboFx=null;
+    over=false; paused=false; running=true; started=true;
+    resetLock();
+    spawn();
+    updateStats(); drawNext(); drawHold(); drawBoard();
+    hideOverlay();
+  }
+  function start(){ initAudio(); reset(); }
+
+  function gameOver(){
+    running=false; over=true; clearLock();
+    sfx('over');
+    if(score>best){ best=score; localStorage.setItem('cozyTetrisBest',best); }
+    showOverlay('🥹','포근하게 마무리!',`점수 <b>${score}</b> · 라인 <b>${lines}</b><br/>최고기록 <b>${best}</b>`,'다시 놀기 🌷');
+  }
+  function togglePause(){
+    if(!started||over) return;
+    paused=!paused; running=!paused;
+    if(paused) showOverlay('😴','잠깐 쉬는 중','다시 놀려면 버튼을 누르거나 <kbd>P</kbd>','이어서 놀기 ☕');
+    else hideOverlay();
+  }
+
+  function showOverlay(icon,title,text,btn){
+    ovIcon.textContent=icon; ovTitle.textContent=title; ovText.innerHTML=text;
+    startBtn.textContent=btn;
+    overlay.classList.remove('hidden');
+  }
+  function hideOverlay(){ overlay.classList.add('hidden'); }
+
+  startBtn.addEventListener('click',()=>{
+    initAudio();
+    if(paused){ togglePause(); }
+    else { start(); }
+  });
+
+  // ─────────────────────────────────────────────────────────────
+  // 입력
+  // ─────────────────────────────────────────────────────────────
+  const DAS=150, ARR=40; let heldKey=null, dasTimer=null, arrTimer=null;
+  function startRepeat(fn){ fn(); clearTimers(); dasTimer=setTimeout(()=>{ arrTimer=setInterval(fn,ARR); },DAS); }
+  function clearTimers(){ if(dasTimer){clearTimeout(dasTimer);dasTimer=null;} if(arrTimer){clearInterval(arrTimer);arrTimer=null;} }
+
+  window.addEventListener('keydown',(e)=>{
+    if(['ArrowLeft','ArrowRight','ArrowDown','ArrowUp',' '].includes(e.key)) e.preventDefault();
+    initAudio();
+    if(e.repeat) return;
+    switch(e.key){
+      case 'ArrowLeft':  if(heldKey!=='L'){heldKey='L'; startRepeat(()=>move(-1));} break;
+      case 'ArrowRight': if(heldKey!=='R'){heldKey='R'; startRepeat(()=>move(1));} break;
+      case 'ArrowDown':  if(heldKey!=='D'){heldKey='D'; startRepeat(softDrop);} break;
+      case 'ArrowUp': case 'x': case 'X': rotate(1); break;
+      case 'z': case 'Z': rotate(-1); break;
+      case ' ': hardDrop(); break;
+      case 'c': case 'C': hold(); break;
+      case 'p': case 'P': togglePause(); break;
+      case 'Enter': if(!running && (over||!started)) start(); break;
+    }
+  });
+  window.addEventListener('keyup',(e)=>{
+    const map={ArrowLeft:'L',ArrowRight:'R',ArrowDown:'D'};
+    if(map[e.key] && heldKey===map[e.key]){ heldKey=null; clearTimers(); }
+  });
+
+  // 모바일 터치: 좌/우 탭 이동, 아래 스와이프 하드드롭, 위 스와이프 회전, 짧은 탭 회전
+  let tStart=null;
+  boardCv.addEventListener('touchstart',(e)=>{ initAudio(); const t=e.touches[0]; tStart={x:t.clientX,y:t.clientY,time:Date.now()}; e.preventDefault(); },{passive:false});
+  boardCv.addEventListener('touchend',(e)=>{
+    if(!tStart||!running) {tStart=null;return;}
+    const t=e.changedTouches[0];
+    const dx=t.clientX-tStart.x, dy=t.clientY-tStart.y;
+    const adx=Math.abs(dx), ady=Math.abs(dy), dt=Date.now()-tStart.time;
+    if(adx<24 && ady<24 && dt<250){ rotate(1); }            // 탭 = 회전
+    else if(ady>adx){ if(dy>40) hardDrop(); else if(dy<-40) rotate(1); }
+    else { move(dx>0?1:-1); }
+    tStart=null; e.preventDefault();
+  },{passive:false});
+
+  // ─────────────────────────────────────────────────────────────
+  // 초기화
+  // ─────────────────────────────────────────────────────────────
+  window.addEventListener('resize', ()=>{ fitCanvas(); drawNext(); drawHold(); });
+  document.addEventListener('click', initAudio, {once:true});
+
+  fitCanvas();
+  // 시작 전 빈 보드 + 안내
+  grid=Array.from({length:TOTAL_ROWS},()=>Array(COLS).fill(0));
+  bag=newBag(); queue=[]; refillQueue();
+  holdPiece=null; current=null; score=0; lines=0; level=1; combo=-1;
+  drawNext(); drawHold();
+  requestAnimationFrame((t)=>{lastTime=t; loop(t);});
+})();
+</script>
+</body>
+</html>
